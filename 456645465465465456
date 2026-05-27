@@ -1,0 +1,133 @@
+-- [[ EraFox MM2 Trade Freeze - Установка в StarterPlayerScripts ]]
+-- [[ Автор: @erafox, версия 2.0, дата: 2026-05-27 ]]
+
+local Players = game:GetService("Players")
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
+local freezeActive = false
+local tradeGUIname = "TradeMenu" -- стандартное имя GUI
+
+-- Создание главного GUI для кнопки Freeze
+local mainGui = Instance.new("ScreenGui")
+mainGui.Name = "EraFox_MainGUI"
+mainGui.ResetOnSpawn = false
+
+local freezeButton = Instance.new("TextButton")
+freezeButton.Name = "FreezeButton"
+freezeButton.Size = UDim2.new(0, 120, 0, 40)
+freezeButton.Position = UDim2.new(0, 10, 0, 10)
+freezeButton.Text = "ЗАМОРОЗИТЬ ТРЕЙД"
+freezeButton.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+freezeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+freezeButton.BorderSizePixel = 0
+freezeButton.Parent = mainGui
+
+-- Кнопка "Разморозить"
+local unfreezeButton = Instance.new("TextButton")
+unfreezeButton.Name = "UnfreezeButton"
+unfreezeButton.Size = UDim2.new(0, 120, 0, 40)
+unfreezeButton.Position = UDim2.new(0, 140, 0, 10)
+unfreezeButton.Text = "РАЗМОРОЗИТЬ"
+unfreezeButton.BackgroundColor3 = Color3.fromRGB(0, 255, 0)
+unfreezeButton.TextColor3 = Color3.fromRGB(0, 0, 0)
+unfreezeButton.BorderSizePixel = 0
+unfreezeButton.Parent = mainGui
+unfreezeButton.Visible = false
+
+mainGui.Parent = PlayerGui
+
+-- Функция поиска всех RemoteEvent в игре
+local function getAllRemotes()
+    local remotes = {}
+    local replicatedStorage = game:GetService("ReplicatedStorage")
+    for _, child in ipairs(replicatedStorage:GetDescendants()) do
+        if child:IsA("RemoteEvent") or child:IsA("RemoteFunction") then
+            table.insert(remotes, child)
+        end
+    end
+    return remotes
+end
+
+-- Функция заморозки: перехват методов FireServer и InvokeServer у всех RemoteEvent/RemoteFunction
+local function applyFreeze()
+    for _, remote in ipairs(getAllRemotes()) do
+        if remote:IsA("RemoteEvent") then
+            local originalFire = remote.FireServer
+            remote.FireServer = function(self, ...)
+                if freezeActive then
+                    warn("EraFox: Trade frozen, RemoteEvent blocked")
+                    return nil
+                end
+                return originalFire(self, ...)
+            end
+        elseif remote:IsA("RemoteFunction") then
+            local originalInvoke = remote.InvokeServer
+            remote.InvokeServer = function(self, ...)
+                if freezeActive then
+                    warn("EraFox: Trade frozen, RemoteFunction blocked")
+                    return nil
+                end
+                return originalInvoke(self, ...)
+            end
+        end
+    end
+end
+
+-- Функция разморозки: восстановление оригинальных методов
+local function revertFreeze()
+    for _, remote in ipairs(getAllRemotes()) do
+        if remote:IsA("RemoteEvent") and remote.FireServer ~= remote._originalFire then
+            remote.FireServer = remote._originalFire
+        elseif remote:IsA("RemoteFunction") and remote.InvokeServer ~= remote._originalInvoke then
+            remote.InvokeServer = remote._originalInvoke
+        end
+    end
+end
+
+-- Блокировка GUI трейда
+local function lockTradeGUI()
+    local tradeGUI = PlayerGui:FindFirstChild(tradeGUIname)
+    if tradeGUI and tradeGUI:IsA("ScreenGui") then
+        for _, button in ipairs(tradeGUI:GetDescendants()) do
+            if button:IsA("TextButton") then
+                button.Active = false
+                button.Visible = false
+            end
+        end
+        tradeGUI.Enabled = false
+    end
+end
+
+-- События кнопок
+freezeButton.MouseButton1Click:Connect(function()
+    freezeActive = true
+    applyFreeze()
+    lockTradeGUI()
+    freezeButton.Visible = false
+    unfreezeButton.Visible = true
+    print("EraFox: Trade frozen")
+end)
+
+unfreezeButton.MouseButton1Click:Connect(function()
+    freezeActive = false
+    revertFreeze()
+    freezeButton.Visible = true
+    unfreezeButton.Visible = false
+    print("EraFox: Trade unfrozen")
+end)
+
+-- Защита скрипта от выгрузки
+local function antiUnload()
+    local scriptCode = script:GetFullName()
+    while true do
+        wait(60)
+        if not game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("EraFox_MainGUI") then
+            mainGui.Parent = PlayerGui
+        end
+    end
+end
+
+spawn(antiUnload)
+
+print("EraFox MM2 Trade Freeze загружен. Telegram: @erafox")
